@@ -26,6 +26,7 @@ Side-by-side of the two implementations (OpenCode reference: `opencode_ios_clien
 - 竖栏代码只在 iOS 27.1 SDK 下编译（`canImport(SwiftUI, _version: 8.0.85.29)` + `#available(iOS 27.1, *)`），Xcode 27.0 构建走原路径。
 - 实测：隐藏导航栏会把竖栏 toolbar 项一起隐藏，所以竖栏布局下放开导航栏，顶部留白 48→24pt 抵消多出的高度。app 全局琥珀 tint 会把竖栏图标染成琥珀，已显式改为 `text.primary`。
 - 竖栏 toolbar 项丢失自定义 `accessibilityValue`，模式按钮改为在标题里写当前模式（新 key `record.transcriptMode.current`）；Settings tab 在竖栏里不暴露为 tab bar 元素，`openSettings` 按 identifier 回退查找。
+- build 号 10 → 13（11、12 已在 2026-10-13/14 上传 App Store Connect，见下方记录），marketing version 保持 1.0。
 - iPhone `UISupportedInterfaceOrientations` 改为只含 Portrait。Duo 内屏不遵守该设置，全屏与分屏不受影响。
 - 新增 UI test `testTranscriptActionsFollowSystemBarLayout`（加入 smoke 与 full）：普通 iPhone 断言工具条和历史行位置不变；在 Duo 模拟器上设 `TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1` 断言竖栏布局与 Settings 可达。
 - 验证：Xcode 27.0 / iPhone 17 Pro (iOS 26.5) 单测 147 项与 UI full 16 项通过；Xcode 27.1 构建在 iPhone 18 Pro (iOS 27.0) 上 UI full 16 项通过；Xcode 27.1 / iPhone Duo 模拟器 (iOS 27.1，`EXPECT_VERTICAL_RAIL=1`) UI full 15/16 通过；visionOS 构建通过。
@@ -37,6 +38,18 @@ Side-by-side of the two implementations (OpenCode reference: `opencode_ios_clien
 - 删除 `userEditedTranscriptDuringStream` 属性及全部赋值。该旗标从未被设为 true，检查它的分支是死代码。`handleStreamEvent` 在原有 strategy / attempt guard 通过后始终调用 `applyStreamedTranscript`。
 - 可见行为不变：GPT Realtime 录音期仍不出字，GPT Live 仍在录音中出字。测试和文档都没有把这个旗标写成现存功能，因此没有改测试，也没有改 `docs/design.md` 的编辑态章节。
 - 验证：`./scripts/test_unit.sh`，147 tests / 5 suites 通过（`** TEST EXECUTE SUCCEEDED **`）。未跑 UI suite，未改签名、build 号或 bundle id。
+
+### 2026-10-14 (iOS 1.0 build 12 上传 App Store Connect)
+
+- 源码 build 从 11 升到 12，marketing version 保持 1.0。Xcode 27.0 对 master `9bccb04` 归档并导出 App Store 发行包；导出与上传均禁用自动改号（`manageAppVersionAndBuildNumber=false`）。
+- 单测 147 通过。实际 IPA 核验：1.0（12）、最低 iOS 17.0、`get-task-allow=false`。本地工件位于忽略目录 `tmp/asc-20261014-b12/`。
+- Apple 上传回执为 `Upload succeeded` 和 `Uploaded package is processing`。未提交 App Review，未调整外部测试组或商店资料。build 号改动当时未 commit，2026-11-28 随 build 13 一并提交。
+
+### 2026-10-13 (iOS 1.0 build 11 上传 App Store Connect)
+
+- 源码 build 从 10 升到 11，marketing version 保持 1.0。Xcode 27.0 对最新 master 归档并导出 App Store 发行包；导出与上传均禁用自动改号（`manageAppVersionAndBuildNumber=false`）。
+- 实际 IPA 核验：1.0（11）、最低 iOS 17.0、`get-task-allow=false`。本地工件位于忽略目录 `tmp/asc-20261013-b11/`。
+- Apple 上传回执明确为 `Upload succeeded` 和 `Uploaded package is processing`。这证明 build 11 已被接收并进入处理，不等于已处理完成或已经分配给 TestFlight 测试组。未提交 App Review、未调整外部测试组或商店资料。
 
 ### 2026-10-13 (工具条全部常驻与空文本反馈)
 
