@@ -15,6 +15,10 @@ struct RecordView: View {
     @State private var isEditingTranscript = false
     @State private var toolbarFeedbackTask: Task<Void, Never>?
     @State private var toolbarFeedbackText: String?
+    /// True where the system hosts bars in a vertical rail (iPhone Duo outer
+    /// display, Split View halves). There the transcript actions move into
+    /// the rail; everywhere else the layout is unchanged.
+    @State private var usesVerticalBar = false
 
     var body: some View {
         ZStack {
@@ -23,7 +27,7 @@ struct RecordView: View {
             VStack(spacing: 0) {
                 Spacer().frame(height: isEditingTranscript
                     ? DesignTokens.Spacing.s
-                    : DesignTokens.Spacing.xxl)
+                    : topSpacing)
 
                 timerHeader
 
@@ -49,17 +53,26 @@ struct RecordView: View {
 
                 Spacer(minLength: DesignTokens.Spacing.l)
 
-                primaryAction
+                if usesVerticalBar {
+                    railTransportRow
+                } else {
+                    primaryAction
 
-                Spacer().frame(height: DesignTokens.Spacing.m)
+                    Spacer().frame(height: DesignTokens.Spacing.m)
 
-                secondaryControls
+                    secondaryControls
+                }
 
                 Spacer().frame(height: DesignTokens.Spacing.l)
             }
             .animation(.easeInOut(duration: 0.3), value: isEditingTranscript)
         }
-        .toolbar(.hidden, for: .navigationBar)
+        // The navigation bar stays hidden on regular iPhones. In the vertical
+        // rail it must stay visible: hiding it also hides the rail items.
+        .toolbar(usesVerticalBar ? .automatic : .hidden, for: .navigationBar)
+        .modifier(VerticalBarActions(usesVerticalBar: $usesVerticalBar) {
+            verticalBarItemsView
+        })
         // Tapping anywhere outside the transcript editor dismisses the
         // keyboard (the editor keeps focus for taps inside it). Without
         // this the keyboard had no way to go down on the Record screen.
@@ -115,6 +128,12 @@ struct RecordView: View {
         }
     }
 
+    /// The visible navigation bar in the vertical-rail layout already adds
+    /// top inset, so the timer keeps its usual distance from the top edge.
+    private var topSpacing: CGFloat {
+        usesVerticalBar ? DesignTokens.Spacing.l : DesignTokens.Spacing.xxl
+    }
+
     // MARK: - Sections
 
     private var timerHeader: some View {
@@ -160,7 +179,9 @@ struct RecordView: View {
                 isEditing: $isEditingTranscript
             )
 
-            transcriptToolbar
+            if !usesVerticalBar {
+                transcriptToolbar
+            }
         }
         .frame(maxHeight: .infinity)
     }
@@ -192,21 +213,7 @@ struct RecordView: View {
         let actionName = appState.customActionDisplayLabel
         let isRunning = appState.customActionState.isRunning
 
-        return Button {
-            if isRunning {
-                appState.cancelCustomAction()
-                showToolbarFeedback(localized("record.customAction.cancelled"))
-            } else if !appState.canCopyTranscript {
-                showToolbarFeedback(localized("record.customAction.empty"))
-            } else {
-                // A previous mode/copy toast must not delay the new action's
-                // running or error status.
-                toolbarFeedbackTask?.cancel()
-                toolbarFeedbackTask = nil
-                toolbarFeedbackText = nil
-                appState.runCustomAction()
-            }
-        } label: {
+        return Button(action: performCustomAction) {
             HStack(spacing: DesignTokens.Spacing.xs) {
                 if isRunning {
                     ProgressView()
@@ -225,29 +232,62 @@ struct RecordView: View {
             .padding(.vertical, DesignTokens.Spacing.xs)
         }
         .buttonStyle(.plain)
-        .disabled(!isRunning && !(appState.canRunCustomAction
-            || (!appState.canCopyTranscript && appState.canNavigateTranscriptHistory)))
+        .disabled(isCustomActionDisabled)
         .accessibilityIdentifier("record.customActionButton")
         .accessibilityLabel(Text(isRunning ? localized("record.customAction.cancel") : actionName))
     }
 
-    private var copyButton: some View {
-        Button {
-            appState.copyTranscript()
-            let didCopy = appState.lastClipboardStatusKey == "record.clipboard.copied"
-            showToolbarFeedback(localized(didCopy
-                ? (appState.transcript.isEmpty ? "record.clipboard.emptyCopied" : "record.clipboard.copied")
-                : "record.clipboard.failed"))
-            guard didCopy else { return }
-            showCopyCheckmark = true
-            copyFeedbackTask?.cancel()
-            copyFeedbackTask = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1.2))
-                if !Task.isCancelled {
-                    showCopyCheckmark = false
-                }
+    private var isCustomActionDisabled: Bool {
+        !appState.customActionState.isRunning && !(appState.canRunCustomAction
+            || (!appState.canCopyTranscript && appState.canNavigateTranscriptHistory))
+    }
+
+    private func performCustomAction() {
+        if appState.customActionState.isRunning {
+            appState.cancelCustomAction()
+            showToolbarFeedback(localized("record.customAction.cancelled"))
+        } else if !appState.canCopyTranscript {
+            showToolbarFeedback(localized("record.customAction.empty"))
+        } else {
+            // A previous mode/copy toast must not delay the new action's
+            // running or error status.
+            toolbarFeedbackTask?.cancel()
+            toolbarFeedbackTask = nil
+            toolbarFeedbackText = nil
+            appState.runCustomAction()
+        }
+    }
+
+    private func performCopy() {
+        appState.copyTranscript()
+        let didCopy = appState.lastClipboardStatusKey == "record.clipboard.copied"
+        showToolbarFeedback(localized(didCopy
+            ? (appState.transcript.isEmpty ? "record.clipboard.emptyCopied" : "record.clipboard.copied")
+            : "record.clipboard.failed"))
+        guard didCopy else { return }
+        showCopyCheckmark = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled {
+                showCopyCheckmark = false
             }
-        } label: {
+        }
+    }
+
+    private func performClear() {
+        let hadText = appState.canCopyTranscript
+        appState.clearTranscriptToHistory()
+        if hadText { appState.clearCustomActionFailure() }
+        showToolbarFeedback(localized(hadText ? "record.clear.cleared" : "record.clear.empty"))
+    }
+
+    private var isClearDisabled: Bool {
+        !appState.canNavigateTranscriptHistory || appState.chunkInFlight
+    }
+
+    private var copyButton: some View {
+        Button(action: performCopy) {
             Image(systemName: showCopyCheckmark ? "checkmark" : "doc.on.doc")
                 .font(.system(size: DesignTokens.Sizing.ghostIcon, weight: .regular))
                 .frame(width: 44, height: 44)
@@ -263,12 +303,7 @@ struct RecordView: View {
     /// transcript area. Works in both modes; the left chevron restores the
     /// just-archived entry, so no confirmation dialog is needed.
     private var trashButton: some View {
-        Button {
-            let hadText = appState.canCopyTranscript
-            appState.clearTranscriptToHistory()
-            if hadText { appState.clearCustomActionFailure() }
-            showToolbarFeedback(localized(hadText ? "record.clear.cleared" : "record.clear.empty"))
-        } label: {
+        Button(action: performClear) {
             Image(systemName: "trash")
                 .font(.system(size: DesignTokens.Sizing.ghostIcon, weight: .regular))
                 .frame(width: 44, height: 44)
@@ -276,7 +311,7 @@ struct RecordView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!appState.canNavigateTranscriptHistory || appState.chunkInFlight)
+        .disabled(isClearDisabled)
         .accessibilityIdentifier("record.clearTranscriptButton")
         .accessibilityLabel(Text(localized("record.clear")))
     }
@@ -293,44 +328,10 @@ struct RecordView: View {
 
     private var secondaryControls: some View {
         HStack(spacing: DesignTokens.Spacing.xl) {
-            GhostIconButton(
-                systemName: transcriptPreviousIcon,
-                action: appState.navigatePreviousTranscript,
-                isEnabled: appState.canNavigatePreviousTranscript,
-                accessibilityLabel: transcriptPreviousLabel
-            )
-            .accessibilityIdentifier("record.historyPreviousButton")
+            previousTranscriptButton
 
             Menu {
-                Button(action: { Task { await appState.sendTranscriptToOpenCode() } }) {
-                    Label {
-                        Text(openCodeMenuLabel)
-                    } icon: {
-                        Image(systemName: openCodeMenuIcon)
-                    }
-                }
-                .disabled(!appState.canSendToOpenCode || appState.openCodeSendStatus == .sending)
-                .accessibilityIdentifier("record.sendOpenCodeButton")
-
-                Button(action: appState.saveCurrentRecording) {
-                    Label {
-                        Text(localized("record.saveRecording"))
-                    } icon: {
-                        Image(systemName: "square.and.arrow.down")
-                    }
-                }
-                .disabled(!appState.canSaveRecording)
-                .accessibilityIdentifier("record.saveRecordingButton")
-
-                Button(action: { Task { await appState.resendLastRecording() } }) {
-                    Label {
-                        Text(localized("record.resendRecording"))
-                    } icon: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-                .disabled(!appState.canResendRecording)
-                .accessibilityIdentifier("record.resendRecordingButton")
+                moreMenuItems
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: DesignTokens.Sizing.ghostIcon, weight: .regular))
@@ -342,14 +343,143 @@ struct RecordView: View {
             }
             .accessibilityIdentifier("record.moreButton")
 
-            GhostIconButton(
-                systemName: transcriptNextIcon,
-                action: appState.navigateNextTranscript,
-                isEnabled: appState.canNavigateNextTranscript,
-                accessibilityLabel: transcriptNextLabel
-            )
-            .accessibilityIdentifier("record.historyNextButton")
+            nextTranscriptButton
         }
+    }
+
+    /// Vertical-rail layout: the More menu lives in the rail, so the history
+    /// arrows flank the Record capsule and the two bottom rows become one.
+    private var railTransportRow: some View {
+        HStack(spacing: DesignTokens.Spacing.l) {
+            previousTranscriptButton
+            primaryAction
+            nextTranscriptButton
+        }
+    }
+
+    private var previousTranscriptButton: some View {
+        GhostIconButton(
+            systemName: transcriptPreviousIcon,
+            action: appState.navigatePreviousTranscript,
+            isEnabled: appState.canNavigatePreviousTranscript,
+            accessibilityLabel: transcriptPreviousLabel
+        )
+        .accessibilityIdentifier("record.historyPreviousButton")
+    }
+
+    private var nextTranscriptButton: some View {
+        GhostIconButton(
+            systemName: transcriptNextIcon,
+            action: appState.navigateNextTranscript,
+            isEnabled: appState.canNavigateNextTranscript,
+            accessibilityLabel: transcriptNextLabel
+        )
+        .accessibilityIdentifier("record.historyNextButton")
+    }
+
+    @ViewBuilder
+    private var moreMenuItems: some View {
+        Button(action: { Task { await appState.sendTranscriptToOpenCode() } }) {
+            Label {
+                Text(openCodeMenuLabel)
+            } icon: {
+                Image(systemName: openCodeMenuIcon)
+            }
+        }
+        .disabled(!appState.canSendToOpenCode || appState.openCodeSendStatus == .sending)
+        .accessibilityIdentifier("record.sendOpenCodeButton")
+
+        Button(action: appState.saveCurrentRecording) {
+            Label {
+                Text(localized("record.saveRecording"))
+            } icon: {
+                Image(systemName: "square.and.arrow.down")
+            }
+        }
+        .disabled(!appState.canSaveRecording)
+        .accessibilityIdentifier("record.saveRecordingButton")
+
+        Button(action: { Task { await appState.resendLastRecording() } }) {
+            Label {
+                Text(localized("record.resendRecording"))
+            } icon: {
+                Image(systemName: "arrow.clockwise")
+            }
+        }
+        .disabled(!appState.canResendRecording)
+        .accessibilityIdentifier("record.resendRecordingButton")
+    }
+
+    // MARK: - Vertical rail (iPhone Duo)
+
+    /// The rail versions of the transcript toolbar and More menu, top to
+    /// bottom: copy, custom action, mode, clear, more. They are plain
+    /// symbol + title labels so the system can draw them in its rail; the
+    /// behavior and accessibility identifiers match the horizontal toolbar.
+    /// Returned as a view so `VerticalBarActions` can host it inside
+    /// toolbar items without RecordView depending on iOS 27.1 types.
+    private var verticalBarItemsView: VerticalBarItems {
+        let isAppend = appState.transcriptMode == .append
+        let isRunning = appState.customActionState.isRunning
+        // The app-wide tint is amber; rail items stay neutral so amber keeps
+        // meaning "Record" and "append mode is on".
+        let neutral = DesignTokens.Palette.textPrimary.color(for: colorScheme)
+        let customActionIcon: String
+        if isRunning {
+            customActionIcon = "stop.circle"
+        } else if case .failed = appState.customActionState {
+            customActionIcon = "exclamationmark.triangle"
+        } else {
+            customActionIcon = "wand.and.stars"
+        }
+        return VerticalBarItems(
+            copy: AnyView(
+                Button(action: performCopy) {
+                    Label(localized("record.copy"),
+                          systemImage: showCopyCheckmark ? "checkmark" : "doc.on.doc")
+                }
+                .tint(neutral)
+                .accessibilityIdentifier("record.copyButton")
+            ),
+            customAction: AnyView(
+                Button(action: performCustomAction) {
+                    Label(isRunning ? localized("record.customAction.cancel") : appState.customActionDisplayLabel,
+                          systemImage: customActionIcon)
+                }
+                .tint(neutral)
+                .disabled(isCustomActionDisabled)
+                .accessibilityIdentifier("record.customActionButton")
+            ),
+            mode: AnyView(
+                // Bar items drop accessibilityValue, so the rail label names
+                // the current mode itself ("Transcript Mode: Replace").
+                Button(action: toggleTranscriptMode) {
+                    Label(String(format: localized("record.transcriptMode.current"), modeAccessibilityValue),
+                          systemImage: isAppend ? "text.append" : "arrow.left.arrow.right")
+                }
+                .tint(isAppend ? DesignTokens.Palette.accent : neutral)
+                .disabled(!appState.canChangeTranscriptMode)
+                .accessibilityIdentifier("record.transcriptModeButton")
+                .accessibilityHint(Text(appState.canChangeTranscriptMode ? modeSwitchHint : ""))
+            ),
+            clear: AnyView(
+                Button(action: performClear) {
+                    Label(localized("record.clear"), systemImage: "trash")
+                }
+                .tint(neutral)
+                .disabled(isClearDisabled)
+                .accessibilityIdentifier("record.clearTranscriptButton")
+            ),
+            more: AnyView(
+                Menu {
+                    moreMenuItems
+                } label: {
+                    Label(localized("record.more"), systemImage: "ellipsis")
+                }
+                .tint(neutral)
+                .accessibilityIdentifier("record.moreButton")
+            )
+        )
     }
 
     /// Transcript-mode toggle, pinned to the left of the clear/copy buttons
@@ -590,6 +720,83 @@ struct RecordView: View {
         String(localized: String.LocalizationValue(key), bundle: localizationBundle)
     }
 }
+
+/// Rail buttons built by RecordView, handed to `VerticalBarActions`.
+private struct VerticalBarItems {
+    let copy: AnyView
+    let customAction: AnyView
+    let mode: AnyView
+    let clear: AnyView
+    let more: AnyView
+}
+
+/// Reads whether the system places bars in a vertical rail and, only there,
+/// installs the transcript actions as toolbar items so the system draws them
+/// in the rail. `toolbarVerticalEdge` is nil on every iPhone without a rail,
+/// on iPad and in iPhone Duo inner-portrait, so those layouts stay untouched.
+/// The iOS 27.1 APIs only exist in the 27.1 SDK; older SDKs compile the
+/// pass-through branch.
+private struct VerticalBarActions: ViewModifier {
+    @Binding var usesVerticalBar: Bool
+    let items: () -> VerticalBarItems
+
+    func body(content: Content) -> some View {
+        #if os(iOS) && canImport(SwiftUI, _version: 8.0.85.29)
+        if #available(iOS 27.1, *) {
+            railContent(content)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    #if os(iOS) && canImport(SwiftUI, _version: 8.0.85.29)
+    @available(iOS 27.1, *)
+    private func railContent(_ content: Content) -> some View {
+        content
+            .background {
+                VerticalBarEdgeReader(usesVerticalBar: $usesVerticalBar)
+            }
+            .toolbar {
+                if usesVerticalBar {
+                    ToolbarItem(placement: .topBarTrailing) { items().copy }
+                        .axisBehavior(.verticalPreferred)
+                        .visibilityPriority(.high)
+                    ToolbarItem(placement: .topBarTrailing) { items().customAction }
+                        .axisBehavior(.verticalPreferred)
+                        .visibilityPriority(.high)
+                    ToolbarItem(placement: .topBarTrailing) { items().mode }
+                        .axisBehavior(.verticalPreferred)
+                        .visibilityPriority(.high)
+                    ToolbarItem(placement: .topBarTrailing) { items().clear }
+                        .axisBehavior(.verticalPreferred)
+                    ToolbarItem(placement: .topBarTrailing) { items().more }
+                        .axisBehavior(.verticalPreferred)
+                        .visibilityPriority(.low)
+                }
+            }
+    }
+    #endif
+}
+
+#if os(iOS) && canImport(SwiftUI, _version: 8.0.85.29)
+@available(iOS 27.1, *)
+private struct VerticalBarEdgeReader: View {
+    @Environment(\.toolbarVerticalEdge) private var edge
+    @Binding var usesVerticalBar: Bool
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: edge != nil, initial: true) { _, hasRail in
+                if usesVerticalBar != hasRail { usesVerticalBar = hasRail }
+            }
+    }
+}
+#endif
 
 /// The transcript text editor as its own view. Bound to the transcript string,
 /// so a streamed update re-evaluates only this view rather than the entire

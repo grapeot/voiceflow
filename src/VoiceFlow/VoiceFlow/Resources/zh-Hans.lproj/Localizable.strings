@@ -7,10 +7,12 @@
 "record.start" = "录音";
 "record.stop" = "停止";
 "record.copy" = "复制";
+"record.more" = "更多";
 "record.history" = "历史";
 "record.saveRecording" = "保存录音";
 "record.resendRecording" = "重发录音";
 "record.transcriptMode.title" = "转写模式";
+"record.transcriptMode.current" = "转写模式：%@";
 "record.transcriptMode.replace" = "替换";
 "record.transcriptMode.append" = "追加";
 "record.transcriptMode.switchHint" = "切换到%@";

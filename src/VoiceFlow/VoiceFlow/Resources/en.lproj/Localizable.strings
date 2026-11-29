@@ -7,10 +7,12 @@
 "record.start" = "Record";
 "record.stop" = "Stop";
 "record.copy" = "Copy";
+"record.more" = "More";
 "record.history" = "History";
 "record.saveRecording" = "Save Recording";
 "record.resendRecording" = "Resend Recording";
 "record.transcriptMode.title" = "Transcript Mode";
+"record.transcriptMode.current" = "Transcript Mode: %@";
 "record.transcriptMode.replace" = "Replace";
 "record.transcriptMode.append" = "Append";
 "record.transcriptMode.switchHint" = "Switch to %@";

@@ -20,6 +20,16 @@ Side-by-side of the two implementations (OpenCode reference: `opencode_ios_clien
 
 ## Changelog
 
+### 2026-11-28 (iPhone Duo 竖栏布局 + 只支持竖屏)
+
+- 系统提供竖栏时（`toolbarVerticalEdge` 非空），转写区工具条（复制、自定义动作、模式、清除）和 ⋯ 菜单改为 toolbar 项进入竖栏，‹ › 移到 Record 两侧。普通 iPhone、iPad、visionOS 不变。规格见 `docs/design.md`「iPhone Duo 竖栏」。
+- 竖栏代码只在 iOS 27.1 SDK 下编译（`canImport(SwiftUI, _version: 8.0.85.29)` + `#available(iOS 27.1, *)`），Xcode 27.0 构建走原路径。
+- 实测：隐藏导航栏会把竖栏 toolbar 项一起隐藏，所以竖栏布局下放开导航栏，顶部留白 48→24pt 抵消多出的高度。app 全局琥珀 tint 会把竖栏图标染成琥珀，已显式改为 `text.primary`。
+- 竖栏 toolbar 项丢失自定义 `accessibilityValue`，模式按钮改为在标题里写当前模式（新 key `record.transcriptMode.current`）；Settings tab 在竖栏里不暴露为 tab bar 元素，`openSettings` 按 identifier 回退查找。
+- iPhone `UISupportedInterfaceOrientations` 改为只含 Portrait。Duo 内屏不遵守该设置，全屏与分屏不受影响。
+- 新增 UI test `testTranscriptActionsFollowSystemBarLayout`（加入 smoke 与 full）：普通 iPhone 断言工具条和历史行位置不变；在 Duo 模拟器上设 `TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1` 断言竖栏布局与 Settings 可达。
+- iOS 27.1 模拟器运行时只支持 iPhone Duo，无法在模拟器上验证普通 iPhone 跑 iOS 27.1 的情况；该情况依赖 Apple 对 `verticalBarEdge` 在无竖栏硬件上返回空的文档保证。
+
 ### 2026-10-16 (删除废弃开关 userEditedTranscriptDuringStream)
 
 - 删除 `userEditedTranscriptDuringStream` 属性及全部赋值。该旗标从未被设为 true，检查它的分支是死代码。`handleStreamEvent` 在原有 strategy / attempt guard 通过后始终调用 `applyStreamedTranscript`。

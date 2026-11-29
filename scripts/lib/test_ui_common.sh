@@ -12,6 +12,7 @@ voiceflow_test_ui_only_testing_args() {
         "VoiceFlowUITests/VoiceFlowUITests/testTokenCanBeSavedReplacedAndCleared"
         "VoiceFlowUITests/VoiceFlowUITests/testTranscriptModeToolbarToggleSwitchesMode"
         "VoiceFlowUITests/VoiceFlowUITests/testEmptyTranscriptToolbarStaysVisibleAndConfirmsActions"
+        "VoiceFlowUITests/VoiceFlowUITests/testTranscriptActionsFollowSystemBarLayout"
       )
       ;;
     full)
@@ -31,6 +32,7 @@ voiceflow_test_ui_only_testing_args() {
         "VoiceFlowUITests/VoiceFlowUITests/testTokenCanBeSavedReplacedAndCleared"
         "VoiceFlowUITests/VoiceFlowUITests/testTranscriptionSettingsFieldsAcceptInputAndPersistInForm"
         "VoiceFlowUITests/VoiceFlowUITests/testTranscriptionStrategyMenuOffersThreeStrategies"
+        "VoiceFlowUITests/VoiceFlowUITests/testTranscriptActionsFollowSystemBarLayout"
       )
       ;;
     perf)

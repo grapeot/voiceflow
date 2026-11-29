@@ -88,6 +88,16 @@ extension XCTestCase {
             }
         }
 
+        // In a vertical rail (iPhone Duo outer display) the tab bar is not
+        // exposed as a tab bar element; its items are plain buttons.
+        for candidate in ["tab.settings", label] {
+            let railButton = app.buttons[candidate].firstMatch
+            if railButton.waitForExistence(timeout: 1) {
+                railButton.tap()
+                return
+            }
+        }
+
         let tabBar = app.tabBars.firstMatch
         if tabBar.waitForExistence(timeout: 1) {
             tabBar.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
@@ -104,6 +114,14 @@ extension XCTestCase {
                 button.tap()
                 return
             }
+        }
+
+        // Vertical rail: match the tab by identifier only, because the
+        // Record capsule on the page is also labelled "Record".
+        let railButton = app.buttons["tab.record"].firstMatch
+        if railButton.waitForExistence(timeout: 1) {
+            railButton.tap()
+            return
         }
 
         let tabBar = app.tabBars.firstMatch
