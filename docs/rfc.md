@@ -413,7 +413,28 @@ xcodebuild -project src/VoiceFlow/VoiceFlow.xcodeproj -scheme VoiceFlow \
 rg -n '(o[p]://|/U[s]ers/[^ ]+|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|sk-[A-Za-z0-9]|AIza[0-9A-Za-z_-]+)' .
 ```
 
+改 Record 屏布局后，另用 Xcode 27.1 在 iPhone Duo 模拟器上跑竖栏分支：
+
+```bash
+DEVELOPER_DIR=<path to Xcode 27.1>/Contents/Developer \
+TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1 \
+VOICEFLOW_TEST_DESTINATION="platform=iOS Simulator,id=<iPhone Duo UDID>" \
+./scripts/test_ui_full.sh
+```
+
 变更记录写 `docs/working.md`。
+
+## iPhone Duo 竖栏（2026-11-28）
+
+**判断**：`RecordView` 的 `VerticalBarActions` modifier 在背景放一个 `VerticalBarEdgeReader`，读 SwiftUI 环境值 `toolbarVerticalEdge`，非空即写入 `@State usesVerticalBar`。不判断设备型号、屏幕尺寸或 `userInterfaceIdiom`，Apple 也没有提供判断 Duo 或内外屏的 API。整段代码包在 `#if os(iOS) && canImport(SwiftUI, _version: 8.0.85.29)` 与 `#available(iOS 27.1, *)` 里，Xcode 27.0 / iOS 27.0 及以下走原路径。
+
+**竖栏布局**：`usesVerticalBar` 为真时，`transcriptToolbar` 不渲染；`VerticalBarActions` 以 5 个 `ToolbarItem(placement: .topBarTrailing)` 安装复制、自定义动作、模式、清除、更多，均设 `.axisBehavior(.verticalPreferred)`，前三个 `.visibilityPriority(.high)`、更多为 `.low`。按钮动作与禁用条件和横排工具条共用（`performCopy` / `performCustomAction` / `performClear` / `toggleTranscriptMode`，`moreMenuItems`），accessibility identifier 相同。Record 与 ‹ › 合并为 `railTransportRow`。
+
+**实测约束**：Record 屏原本 `.toolbar(.hidden, for: .navigationBar)`，这会把竖栏里的 toolbar 项一起隐藏，因此改为 `usesVerticalBar ? .automatic : .hidden`，顶部留白相应从 48pt 降到 24pt。app 根部 `.tint(accent)` 会染到竖栏图标，竖栏按钮逐个设 `.tint(text.primary)`，追加模式的模式按钮设 `.tint(accent)`。竖栏里的 toolbar 项会丢掉自定义 `accessibilityValue`，所以模式按钮的标题直接写当前模式（`record.transcriptMode.current`：「Transcript Mode: Replace」/「转写模式：替换」），VoiceOver 仍能读出当前模式；UI 测试在 value 为空时从 label 取模式名。Settings tab 在竖栏里不再以 tab bar 元素出现，`openSettings` 测试辅助函数按 `tab.settings` identifier 回退查找按钮。
+
+**方向**：`INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait`。Duo 外屏遵守该设置；内屏不遵守，全屏与 50/50 分屏不受影响。
+
+**测试**：`VoiceFlowUITests.testTranscriptActionsFollowSystemBarLayout`（smoke + full）。默认断言普通布局：工具条存在、历史行在 Record 下方。在 Duo 模拟器上用 Xcode 27.1 运行并设 `TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1`，断言工具条不存在、5 个按钮在 Record 右侧自上而下排列、历史箭头与 Record 同行、Settings tab 可达。iOS 27.1 模拟器运行时只支持 iPhone Duo，普通 iPhone 用 iOS 27.0 运行时验证 27.1 SDK 构建。
 
 ## Custom Action（V1）
 

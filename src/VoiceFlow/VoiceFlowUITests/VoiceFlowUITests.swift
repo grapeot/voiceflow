@@ -232,20 +232,28 @@ final class VoiceFlowUITests: XCTestCase {
         let mode = app.buttons["record.transcriptModeButton"]
         XCTAssertTrue(mode.waitForExistence(timeout: VoiceFlowUITestSuite.defaultTimeout))
 
-        XCTAssertEqual(mode.value as? String, "Replace")
+        XCTAssertEqual(currentModeName(of: mode), "Replace")
         let initialFrame = mode.frame
         mode.tap()
         // The status line confirms the switch as a transient toast.
         XCTAssertTrue(waitForLabel(of: app.staticTexts["record.statusText"],
                                    containing: "Switched to Append mode"))
-        XCTAssertEqual(mode.value as? String, "Append")
+        XCTAssertEqual(currentModeName(of: mode), "Append")
         XCTAssertEqual(mode.frame, initialFrame)
         mode.tap()
         XCTAssertTrue(waitForLabel(of: app.staticTexts["record.statusText"],
                                    containing: "Switched to Replace mode"))
-        XCTAssertEqual(mode.value as? String, "Replace")
+        XCTAssertEqual(currentModeName(of: mode), "Replace")
         XCTAssertTrue(waitForLabel(of: app.staticTexts["record.statusText"], containing: "Ready", timeout: 5))
         XCTAssertEqual(mode.frame, initialFrame)
+    }
+
+    /// The toolbar toggle exposes the mode as its accessibility value. In the
+    /// iPhone Duo vertical rail, bar items drop custom values, so the label
+    /// carries it instead ("Transcript Mode: Replace").
+    private func currentModeName(of mode: XCUIElement) -> String {
+        if let value = mode.value as? String, !value.isEmpty { return value }
+        return mode.label.components(separatedBy: ": ").last ?? mode.label
     }
 
     func testEmptyTranscriptToolbarStaysVisibleAndConfirmsActions() throws {
@@ -270,6 +278,54 @@ final class VoiceFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["record.startButton"].isEnabled)
         XCTAssertEqual([polish.frame, copy.frame, clear.frame, mode.frame], frames)
         XCTAssertTrue(waitForLabel(of: status, containing: "Copied to clipboard.", timeout: 5))
+    }
+
+    /// Regular iPhones keep the transcript toolbar and the history row under
+    /// Record. Where the system hosts bars in a vertical rail (iPhone Duo
+    /// outer display), the transcript actions move into the rail and the
+    /// history arrows flank Record. Run on a Duo simulator with
+    /// `TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1` to check the rail branch.
+    func testTranscriptActionsFollowSystemBarLayout() throws {
+        let expectsRail = ProcessInfo.processInfo.environment["VOICEFLOW_EXPECT_VERTICAL_RAIL"] == "1"
+        let app = launchVoiceFlowApp(
+            language: "en",
+            locale: "en_US",
+            extraArguments: ["-uiTestMode", "-uiTestSavedToken"]
+        )
+        let start = app.buttons["record.startButton"]
+        XCTAssertTrue(start.waitForExistence(timeout: VoiceFlowUITestSuite.defaultTimeout))
+        let actions = ["record.copyButton", "record.customActionButton",
+                       "record.transcriptModeButton", "record.clearTranscriptButton",
+                       "record.moreButton"].map { app.buttons[$0] }
+        for action in actions {
+            XCTAssertTrue(action.waitForExistence(timeout: VoiceFlowUITestSuite.defaultTimeout))
+            XCTAssertTrue(action.isHittable)
+        }
+        let previous = app.buttons["record.historyPreviousButton"]
+        XCTAssertTrue(previous.exists)
+        let toolbar = app.descendants(matching: .any)["record.transcriptToolbar"]
+
+        if expectsRail {
+            XCTAssertFalse(toolbar.exists)
+            // Rail items sit to the right of the Record column, in order.
+            for action in actions {
+                XCTAssertGreaterThan(action.frame.minX, start.frame.maxX)
+            }
+            let tops = actions.map(\.frame.midY)
+            XCTAssertEqual(tops, tops.sorted())
+            // History arrows share the Record row.
+            XCTAssertEqual(previous.frame.midY, start.frame.midY, accuracy: 4)
+            XCTAssertLessThan(previous.frame.maxX, start.frame.minX)
+            // Settings stays reachable from the tab bar in the rail.
+            openSettings(in: app, label: "Settings")
+            XCTAssertTrue(app.secureTextFields["settings.apiTokenField"].waitForExistence(timeout: VoiceFlowUITestSuite.defaultTimeout))
+        } else {
+            XCTAssertTrue(toolbar.exists)
+            XCTAssertGreaterThan(previous.frame.minY, start.frame.maxY)
+            for action in actions where action.identifier != "record.moreButton" {
+                XCTAssertLessThan(action.frame.maxY, start.frame.minY)
+            }
+        }
     }
 
     func testDeepLinkRecordStartsMockRecordingFlow() throws {

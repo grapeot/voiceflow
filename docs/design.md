@@ -484,3 +484,29 @@ struct StatusText: View {
 四个按钮常驻，取代此前空文本时淡出的设计。复制空文本明确更新剪贴板，不保留上一次复制的内容；删除空文本不增加历史、不改变当前历史游标；Polish 空文本不读取 token、不创建网络请求。三种空操作分别提示「已复制空文本到剪贴板」「没有可清空的文本」「没有可处理的文本」。提示复用计时器下方状态行，连续操作更新内容并重置两秒计时。
 
 非空内容的复制、清除、动作运行/取消也在状态行显示反馈。自定义动作运行状态持续显示到结束；完成回到现有复制结果提示，失败显示对应错误。自定义动作仍保留非空内容时的 token/配置与忙碌状态限制。
+
+## iPhone Duo 竖栏（修订 · 2026-11-28）
+
+**背景**：用 iOS 27.1 SDK 构建后，iPhone Duo 外屏会把 tab bar 收进右侧竖栏，竖栏中段空着，转写区下方的工具条和历史行仍然各占一行。外屏只有约 466×678pt，内屏分屏时 VoiceFlow 分到的半边约 469×669pt，两者是同一种小屏。
+
+**规则**：系统在哪里放竖栏，转写区工具条和 ⋯ 菜单就进竖栏。判断只用 SwiftUI 的 `toolbarVerticalEdge`（UIKit 对应 `traitCollection.verticalBarEdge`），不判断设备型号或屏幕尺寸。这个值在没有竖栏的硬件、iPad、Vision Pro 和 Duo 内屏竖持时为空，所以这些布局完全不变。会进入竖栏布局的是 Duo 外屏、内屏分屏的那半边（系统把竖栏放在各自的外缘，VoiceFlow 在左半边时竖栏在最左侧）以及内屏横持全屏。
+
+**竖栏内容（从上到下）**：
+
+| 按钮 | 图标 | 优先级 |
+|---|---|---|
+| 复制 | `doc.on.doc`，成功后约 1.2s 显示 `checkmark` | 高 |
+| 自定义动作 | `wand.and.stars`；运行中 `stop.circle`（点按取消）；失败 `exclamationmark.triangle` | 高 |
+| 转写模式 | 替换 `arrow.left.arrow.right`；追加 `text.append`（琥珀色） | 高 |
+| 清除 | `trash` | 标准 |
+| 更多 | `ellipsis`，菜单内容不变 | 低 |
+
+竖栏按钮用 symbol + title 的 `Label`，由系统绘制。竖栏只显示图标，自定义动作的名字保留在辅助功能标签里，运行时由状态行显示「正在 Polish…」。模式按钮的辅助功能标签写成「转写模式：替换 / 追加」，因为竖栏里的按钮不保留单独的 accessibility value。app 全局 tint 是琥珀色，竖栏按钮显式设为 `text.primary`，只有追加模式下的模式按钮保留琥珀色，维持「整屏最多一处 accent」。空间不足时系统先压缩工具按钮，保留 tab bar，Settings 入口始终可见（`ToolbarVerticalCompressionBehavior` 默认值）。
+
+**内容区**：只剩计时器、状态行、波形、转写区和 Record。‹ › 移到 Record 两侧，与它同一行，图标和标签随转写模式切换的规则不变。省出的两行（约 90pt）归转写区。
+
+**导航栏**：Record 屏在普通 iPhone 上隐藏导航栏。竖栏布局下导航栏必须保持可见，因为隐藏导航栏会把竖栏里的 toolbar 按钮一起隐藏；由此多出的顶部间距用把顶部留白从 48pt 降到 24pt 抵消。
+
+**方向**：iPhone 只支持竖屏。外屏遵守方向设置，不会再出现约 466pt 高的横屏布局；内屏不遵守方向设置，全屏和分屏照常可用。代价是 tent 姿态下外屏内容不随之旋转。
+
+**接口契约**：所有 accessibilityIdentifier 不变，竖栏按钮沿用 `record.copyButton`、`record.customActionButton`、`record.transcriptModeButton`、`record.clearTranscriptButton`、`record.moreButton`。竖栏布局下 `record.transcriptToolbar` 不存在。
