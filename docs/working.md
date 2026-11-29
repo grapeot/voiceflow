@@ -28,6 +28,8 @@ Side-by-side of the two implementations (OpenCode reference: `opencode_ios_clien
 - 竖栏 toolbar 项丢失自定义 `accessibilityValue`，模式按钮改为在标题里写当前模式（新 key `record.transcriptMode.current`）；Settings tab 在竖栏里不暴露为 tab bar 元素，`openSettings` 按 identifier 回退查找。
 - iPhone `UISupportedInterfaceOrientations` 改为只含 Portrait。Duo 内屏不遵守该设置，全屏与分屏不受影响。
 - 新增 UI test `testTranscriptActionsFollowSystemBarLayout`（加入 smoke 与 full）：普通 iPhone 断言工具条和历史行位置不变；在 Duo 模拟器上设 `TEST_RUNNER_VOICEFLOW_EXPECT_VERTICAL_RAIL=1` 断言竖栏布局与 Settings 可达。
+- 验证：Xcode 27.0 / iPhone 17 Pro (iOS 26.5) 单测 147 项与 UI full 16 项通过；Xcode 27.1 构建在 iPhone 18 Pro (iOS 27.0) 上 UI full 16 项通过；Xcode 27.1 / iPhone Duo 模拟器 (iOS 27.1，`EXPECT_VERTICAL_RAIL=1`) UI full 15/16 通过；visionOS 构建通过。
+- Duo 上唯一失败的 `testTranscriptionSettingsFieldsAcceptInputAndPersistInForm` 与本改动无关：Terms 输入 `k8s, gRPC` 读回 `k8s, gRP\n`，连跑 3 次稳定复现；在未改动的 master 上（只换入新的 tab 查找辅助函数）同样失败。原因未查明，可能是 Duo 外屏键盘或 XCUITest 在 Duo 上的按键合成，需要真机输入确认。
 - iOS 27.1 模拟器运行时只支持 iPhone Duo，无法在模拟器上验证普通 iPhone 跑 iOS 27.1 的情况；该情况依赖 Apple 对 `verticalBarEdge` 在无竖栏硬件上返回空的文档保证。
 
 ### 2026-10-16 (删除废弃开关 userEditedTranscriptDuringStream)
